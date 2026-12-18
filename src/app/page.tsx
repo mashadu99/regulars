@@ -113,7 +113,7 @@ export default function Home() {
     hasEntered().then((entered) => {
       if (cancelled) return;
       if (entered) setAllowed(true);
-      else router.replace('/login');
+      else router.replace('/welcome');
     });
     return () => { cancelled = true; };
   }, [router]);

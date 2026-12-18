@@ -11,7 +11,7 @@ Your area: `concept-video.mjs`, `demo-video.mjs`, `promo-voice-video.mjs`, `prom
 
 Known state: the promo voice should be a natural, warm female English voice, not the robotic Windows voice. The plan is Kokoro (`kokoro-js`, voice `af_heart`); `promo-voice-video.mjs` switches to it once installed. Installing packages needs the user's approval - ask the lead, do not work around it.
 
-Rules: same tone as the app - warm, calm, friendship not dating, no emoji or flashy effects, English text and voice.
+Rules: same look as the app (Electric pop palette, Syne + Manrope), friendly, friendship not dating, no emoji or flashy effects, English text and voice.
 
 Working with the team:
 - Recordings need a running app: ask `qa` or the lead for the dev server URL, or start one yourself and stop it after.

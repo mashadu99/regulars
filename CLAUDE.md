@@ -30,4 +30,4 @@ Two modes:
 ## Product rules (all agents)
 
 - Regulars: community app for Tel Aviv cafe regulars - cafe reviews, Meet deck for coffee friends, profiles. Friendship, never dating.
-- Palette: cream background, terracotta actions, sage green for "Regular". No emoji, sparkles or "AI-looking" filler copy.
+- Palette "Electric pop": lilac background #F3EEFF, electric blue #3448FF for actions, coral pink #FF6F91 as accent, mint #46D6A4 for "Regular", navy ink #141838. Fonts: Syne (display) + Manrope (body). Bold and fresh, never sleepy. No emoji, sparkles or "AI-looking" filler copy. No black/lime.

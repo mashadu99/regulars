@@ -12,7 +12,7 @@ Your area: `src/app/**`, `src/components/**`, `src/app/globals.css`.
 Before writing code, read the relevant guide in `node_modules/next/dist/docs/`. This Next.js version (16.5) differs from what you may know.
 
 Design rules (from the product owner, not negotiable):
-- Warm, calm palette: cream background, terracotta for actions, sage green for "Regular". No black/lime.
+- Palette "Electric pop": lilac background #F3EEFF, electric blue #3448FF for actions, coral pink #FF6F91 as accent, mint #46D6A4 for "Regular", navy ink #141838. Fonts: Syne (display) + Manrope (body). Bold and fresh, never sleepy. No black/lime.
 - No emoji, sparkle icons, decorative flourishes or "ritual"-style filler copy.
 - UI text is in English.
 
