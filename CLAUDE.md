@@ -29,5 +29,5 @@ Two modes:
 
 ## Product rules (all agents)
 
-- Regulars: community app for Tel Aviv cafe regulars - cafe reviews, Meet deck for coffee friends, profiles. Friendship, never dating.
+- Regulars: community app for Tel Aviv cafe regulars - cafe reviews, Meet deck, profiles. The kind of connection is never labelled: not "friends only", not "dating". It is simply meeting the people at your cafe; a mutual yes opens a chat.
 - Palette "Electric pop": lilac background #F3EEFF, electric blue #3448FF for actions, coral pink #FF6F91 as accent, mint #46D6A4 for "Regular", navy ink #141838. Fonts: Syne (display) + Manrope (body). Bold and fresh, never sleepy. No emoji, sparkles or "AI-looking" filler copy. No black/lime.

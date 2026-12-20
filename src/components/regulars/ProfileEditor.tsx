@@ -6,7 +6,7 @@ import { maxPhotos, type Profile } from '@/lib/regulars/demo-data';
 import { ProfileCard } from './MeetDeck';
 
 /** Shrinks a photo so three of them fit in browser storage. */
-function readPhoto(file: File, maxSide = 720): Promise<string> {
+export function readPhoto(file: File, maxSide = 720): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
@@ -98,7 +98,7 @@ export function ProfileEditor({
           <span aria-hidden="true">@</span>
           <input id="profile-instagram" value={profile.instagram} onChange={(event) => onChange({ ...profile, instagram: event.target.value.replace(/^@/, '').replace(/\s/g, '') })} placeholder="yourname" maxLength={30} />
         </div>
-        <p className="field-hint">Only coffee friends see your Instagram.</p>
+        <p className="field-hint">Only people you both said yes to see your Instagram.</p>
 
         <label className="visibility-toggle">
           <input type="checkbox" checked={profile.showOnWall} onChange={(event) => onChange({ ...profile, showOnWall: event.target.checked })} />

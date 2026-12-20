@@ -84,7 +84,7 @@ export default function LoginPage() {
       </section>
 
       <button className="welcome-demo" onClick={enterDemo}>Just looking? Try the demo</button>
-      <p className="welcome-footnote">Friends, not dates. No GPS, no pressure.</p>
+      <p className="welcome-footnote">No pressure. Always your call.</p>
     </main>
   );
 }

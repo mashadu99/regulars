@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { Check, X } from 'lucide-react';
 import { tierLabel, type Person, type SwipeChoice, type Tier } from '@/lib/regulars/demo-data';
 
-export type Suggestion = { person: Person; cafeName: string; tier: Tier };
+export type Suggestion = { person: Person; cafeName: string; tier: Tier; together?: string | null };
 
 const swipeThreshold = 110;
 
@@ -16,6 +16,7 @@ export function ProfileCard({
   photos = [],
   coffee,
   placeLine,
+  children,
 }: {
   name: string;
   initials: string;
@@ -23,6 +24,7 @@ export function ProfileCard({
   photos?: string[];
   coffee: string;
   placeLine: string;
+  children?: React.ReactNode;
 }) {
   const [photoIndex, setPhotoIndex] = useState(0);
   const photo = photos[photoIndex];
@@ -43,6 +45,7 @@ export function ProfileCard({
         <p className="profile-card-place">{placeLine}</p>
         <p className="profile-card-prompt">How I like my coffee</p>
         <p className="profile-card-answer">{coffee || 'Not filled in yet.'}</p>
+        {children}
       </div>
     </div>
   );
@@ -63,7 +66,7 @@ export function MeetDeck({ suggestions, onChoose }: { suggestions: Suggestion[];
     );
   }
 
-  const { person, cafeName, tier } = current;
+  const { person, cafeName, tier, together } = current;
 
   function decide(choice: SwipeChoice) {
     setDragX(0);
@@ -103,18 +106,20 @@ export function MeetDeck({ suggestions, onChoose }: { suggestions: Suggestion[];
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
       >
-        {hint && <span className={`swipe-hint ${hint}`}>{hint === 'yes' ? 'Coffee friend' : 'Not now'}</span>}
+        {hint && <span className={`swipe-hint ${hint}`}>{hint === 'yes' ? 'Say hi' : 'Not now'}</span>}
         <ProfileCard
           name={person.name}
           initials={person.initials}
           color={person.color}
           coffee={person.coffee}
           placeLine={`${tier === 'none' ? 'Visits' : tierLabel[tier]} at ${cafeName}`}
-        />
+        >
+          {together && <p className="together-line">{together}</p>}
+        </ProfileCard>
       </div>
       <div className="swipe-buttons">
         <button className="swipe-no" onClick={() => decide('no')}><X size={18} /> Not now</button>
-        <button className="swipe-yes" onClick={() => decide('yes')}><Check size={18} /> Coffee friend</button>
+        <button className="swipe-yes" onClick={() => decide('yes')}><Check size={18} /> Say hi</button>
       </div>
       <p className="swipe-note">Swipe or tap. Nobody is told if you say not now. {suggestions.length - 1 > 0 ? `${suggestions.length - 1} more after this.` : 'This is the last one for now.'}</p>
     </div>

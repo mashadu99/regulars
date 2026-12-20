@@ -22,9 +22,11 @@ import {
 } from '@/lib/regulars/demo-data';
 import { CafeReviews, reviewSummary } from '@/components/regulars/CafeReviews';
 import { MeetDeck, type Suggestion } from '@/components/regulars/MeetDeck';
+import { Feed, type NodInboxItem } from '@/components/regulars/Feed';
+import { nodsBackLater, togetherLine, type MyPost } from '@/components/regulars/feed-data';
 import { ProfileEditor } from '@/components/regulars/ProfileEditor';
 
-type View = 'places' | 'discover' | 'cafe' | 'meet' | 'profile';
+type View = 'feed' | 'places' | 'discover' | 'cafe' | 'meet' | 'profile';
 
 type DemoData = {
   cafes: Cafe[];
@@ -34,9 +36,13 @@ type DemoData = {
   swipes: Record<string, SwipeChoice>;
   chats: Record<string, ChatMessage[]>;
   profile: Profile;
+  myPosts: MyPost[];
+  likes: Record<string, true>;
+  lateYes: string[];
 };
 
-const storageKey = 'the-regulars-demo-v4';
+const storageKey = 'the-regulars-demo-v5';
+const legacyStorageKey = 'the-regulars-demo-v4';
 
 const emptyProfile: Profile = { name: '', photos: [], coffee: '', instagram: '', showOnWall: true };
 
@@ -57,6 +63,9 @@ function getDemoData(): DemoData {
     swipes: {},
     chats: {},
     profile: emptyProfile,
+    myPosts: [],
+    likes: {},
+    lateYes: [],
   };
 }
 
@@ -99,7 +108,10 @@ export default function Home() {
   const [chats, setChats] = useState<Record<string, ChatMessage[]>>({});
   const [profile, setProfile] = useState<Profile>(emptyProfile);
   const [ready, setReady] = useState(false);
-  const [view, setView] = useState<View>('places');
+  const [myPosts, setMyPosts] = useState<MyPost[]>([]);
+  const [likes, setLikes] = useState<Record<string, true>>({});
+  const [lateYes, setLateYes] = useState<string[]>([]);
+  const [view, setView] = useState<View>('feed');
   const [selectedCafeId, setSelectedCafeId] = useState('');
   const [query, setQuery] = useState('');
   const [newCafe, setNewCafe] = useState('');
@@ -122,7 +134,7 @@ export default function Home() {
     const timer = window.setTimeout(() => {
       let data = getDemoData();
       try {
-        const saved = window.localStorage.getItem(storageKey);
+        const saved = window.localStorage.getItem(storageKey) ?? window.localStorage.getItem(legacyStorageKey);
         if (saved) data = { ...data, ...JSON.parse(saved) };
       } catch {
         // Fall back to the demo data.
@@ -134,6 +146,9 @@ export default function Home() {
       setSwipes(data.swipes);
       setChats(data.chats);
       setProfile({ ...emptyProfile, ...data.profile });
+      setMyPosts(data.myPosts ?? []);
+      setLikes(data.likes ?? {});
+      setLateYes(data.lateYes ?? []);
       setReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -142,12 +157,12 @@ export default function Home() {
   useEffect(() => {
     if (!ready) return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ cafes, favorites, visits, myReviews, swipes, chats, profile }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ cafes, favorites, visits, myReviews, swipes, chats, profile, myPosts, likes, lateYes }));
     } catch {
       // Usually too many large photos. Tell the person instead of failing silently.
       window.setTimeout(() => setNotice('Browser storage is full or off, so changes won’t be kept after a refresh.'), 0);
     }
-  }, [cafes, favorites, visits, myReviews, swipes, chats, profile, ready]);
+  }, [cafes, favorites, visits, myReviews, swipes, chats, profile, myPosts, likes, lateYes, ready]);
 
   const favoriteCafes = useMemo(() => cafes.filter((cafe) => favorites.includes(cafe.id)), [cafes, favorites]);
   const discoverCafes = useMemo(() => {
@@ -156,6 +171,16 @@ export default function Home() {
       (cafe) => !favorites.includes(cafe.id) && `${cafe.name} ${cafe.neighborhood}`.toLocaleLowerCase().includes(normalizedQuery),
     );
   }, [cafes, favorites, query]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const pending = people.filter((p) => swipes[p.id] === 'yes' && nodsBackLater.has(p.id) && !p.saidYes && !lateYes.includes(p.id));
+    const timers = pending.map((p) => window.setTimeout(() => {
+      setLateYes((current) => (current.includes(p.id) ? current : [...current, p.id]));
+      setNewMatch(p.id);
+    }, 5000));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [swipes, lateYes, ready]);
 
   const myCount = (cafeId: string) => monthVisits(visits[cafeId]);
   const reviewsFor = (cafeId: string) => [
@@ -172,12 +197,20 @@ export default function Home() {
     ? people.flatMap((person) => {
         if (swipes[person.id]) return [];
         const cafe = sharedCafe(person);
-        return cafe ? [{ person, cafeName: cafe.name, tier: tierFor(person.visits[cafe.id] ?? 0) }] : [];
+        return cafe ? [{ person, cafeName: cafe.name, tier: tierFor(person.visits[cafe.id] ?? 0), together: togetherLine(person, myCount, favoriteCafes) }] : [];
       })
     : [];
-  const coffeeFriends = people.filter((person) => swipes[person.id] === 'yes' && person.saidYes);
-  const waitingOn = people.filter((person) => swipes[person.id] === 'yes' && !person.saidYes);
-  const isFriend = (personId: string) => coffeeFriends.some((person) => person.id === personId);
+  const saidYesBack = (person: Person) => person.saidYes || lateYes.includes(person.id);
+  const connections = people.filter((person) => swipes[person.id] === 'yes' && saidYesBack(person));
+  const waitingOn = people.filter((person) => swipes[person.id] === 'yes' && !saidYesBack(person));
+  /** Anonymous: only the cafe is shown, never who. */
+  const nodInbox: NodInboxItem[] = people.flatMap((person) => {
+    if (!saidYesBack(person) || swipes[person.id]) return [];
+    const cafe = favoriteCafes.find((c) => (person.visits[c.id] ?? 0) > 0);
+    return cafe ? [{ personId: person.id, cafeName: cafe.name }] : [];
+  });
+  const nodState = (personId: string): 'open' | 'nodded' | 'connected' => (isConnected(personId) ? 'connected' : swipes[personId] === 'yes' ? 'nodded' : 'open');
+  const isConnected = (personId: string) => connections.some((person) => person.id === personId);
 
   const selectedCafe = cafes.find((cafe) => cafe.id === selectedCafeId);
   const visitsThisMonth = favoriteCafes.reduce((total, cafe) => total + myCount(cafe.id), 0);
@@ -241,12 +274,27 @@ export default function Home() {
     showNotice('Thanks. Your review helps others pick a spot.');
   }
 
-  function choose(personId: string, choice: SwipeChoice) {
+  function choose(personId: string, choice: SwipeChoice, asNod = false) {
     const person = people.find((p) => p.id === personId);
     setSwipes((current) => ({ ...current, [personId]: choice }));
     if (!person || choice === 'no') return;
-    if (person.saidYes) setNewMatch(personId);
+    if (saidYesBack(person)) setNewMatch(personId);
+    else if (asNod) showNotice('Nodded. Nothing happens unless they nod at you too.');
     else showNotice(`Saved. If ${person.name} says yes too, you can write to each other.`);
+  }
+
+  function toggleLike(postId: string, on?: boolean) {
+    setLikes((current) => {
+      const next = { ...current };
+      if (on === false || (on === undefined && next[postId])) delete next[postId];
+      else next[postId] = true;
+      return next;
+    });
+  }
+
+  function addPost(draft: Omit<MyPost, 'id'>) {
+    setMyPosts((current) => [{ ...draft, id: `mine-${Date.now()}` }, ...current]);
+    showNotice('Posted to your cafe’s feed');
   }
 
   function resetDemo() {
@@ -258,7 +306,10 @@ export default function Home() {
     setSwipes(data.swipes);
     setChats(data.chats);
     setProfile(data.profile);
-    go('places');
+    setMyPosts([]);
+    setLikes({});
+    setLateYes([]);
+    go('feed');
     showNotice('Demo reset');
   }
 
@@ -275,10 +326,11 @@ export default function Home() {
   const matchPerson = people.find((person) => person.id === newMatch);
 
   const heading: Record<View, { title: string; copy: string }> = {
+    feed: { title: 'Today at your cafes.', copy: 'Cups and corners from the regulars at your places.' },
     places: { title: 'Your corner. Your people.', copy: 'No plans to make. Just the places you love and familiar faces when you feel like it.' },
     discover: { title: 'Find your next cafe.', copy: 'See what others think of the coffee, the food and the noise before you go.' },
     cafe: { title: selectedCafe?.name ?? 'Cafe', copy: selectedCafe ? `${selectedCafe.neighborhood} · ${selectedCafe.note}` : '' },
-    meet: { title: 'Coffee friends, not dates.', copy: 'People from your cafes. Say yes, and if they say yes too, you can write to each other.' },
+    meet: { title: 'Meet the regulars.', copy: 'People from your cafes. Say yes, and if they say yes too, you can write to each other.' },
     profile: { title: 'Your profile', copy: 'Up to three photos and one line about your coffee.' },
   };
 
@@ -324,7 +376,7 @@ export default function Home() {
                       <p>{person.coffee}</p>
                     </div>
                     <div className="regular-actions">
-                      {isFriend(person.id)
+                      {isConnected(person.id)
                         ? <button className="chat-button" onClick={() => setActiveChat(person.id)}><MessageCircle size={15} /><span>Notes</span></button>
                         : <span className="request-status">{swipes[person.id] === 'yes' ? 'Waiting on them' : ''}</span>}
                     </div>
@@ -344,11 +396,14 @@ export default function Home() {
   return (
     <main className="app-shell" dir="ltr">
       <header className="topbar">
-        <a className="brand" href="#home" onClick={() => go('places')} aria-label="Regulars home">
+        <a className="brand" href="#home" onClick={() => go('feed')} aria-label="Regulars home">
           <span className="brand-mark"><Coffee size={19} strokeWidth={2.2} /></span>
           <span>regulars</span>
         </a>
         <nav className="main-nav" aria-label="Main navigation">
+          <button className={navClass('feed')} onClick={() => go('feed')}>
+            Feed {nodInbox.length > 0 && <span className="nav-count" aria-label={`${nodInbox.length} nods`}>{nodInbox.length}</span>}
+          </button>
           <button className={navClass('places')} onClick={() => go('places')}>My places</button>
           <button className={navClass('discover')} onClick={() => go('discover')}>Discover</button>
           <button className={navClass('meet')} onClick={() => go('meet')} aria-label={suggestions.length > 0 ? `Meet, ${suggestions.length} new people` : 'Meet'}>
@@ -376,6 +431,24 @@ export default function Home() {
 
         <div className="content-grid">
           <section className="primary-column" aria-live="polite">
+            {view === 'feed' && (
+              <Feed
+                myCafes={favoriteCafes}
+                allCafes={cafes}
+                myPosts={myPosts}
+                likes={likes}
+                inbox={nodInbox}
+                profileName={profile.name}
+                profilePhoto={profile.photos[0]}
+                myCount={myCount}
+                nodState={nodState}
+                onLike={toggleLike}
+                onNod={(id) => choose(id, 'yes', true)}
+                onOpenNotes={(id) => setActiveChat(id)}
+                onPost={addPost}
+              />
+            )}
+
             {view === 'places' && (
               <>
                 <div className="section-heading">
@@ -500,11 +573,11 @@ export default function Home() {
                   <MeetDeck suggestions={suggestions} onChoose={choose} />
                 )}
 
-                <section className="friends-block" aria-label="Coffee friends">
-                  <h3 className="people-group-title">Coffee friends <span className="group-count">{coffeeFriends.length}</span></h3>
-                  {coffeeFriends.length === 0 && <p className="no-results">When you and someone both say yes, they show up here.</p>}
+                <section className="friends-block" aria-label="Your people">
+                  <h3 className="people-group-title">Your people <span className="group-count">{connections.length}</span></h3>
+                  {connections.length === 0 && <p className="no-results">When you and someone both say yes, they show up here.</p>}
                   <div className="regular-list">
-                    {coffeeFriends.map((person) => (
+                    {connections.map((person) => (
                       <article className="regular-row" key={person.id}>
                         <div className={`avatar avatar-${person.color}`}>{person.initials}</div>
                         <div className="regular-info"><h3>{person.name}</h3><p>{(chats[person.id] ?? []).length > 0 ? `${(chats[person.id] ?? []).length} notes` : 'No notes yet'}</p></div>
@@ -531,7 +604,7 @@ export default function Home() {
               <div className="month-total">{visitsThisMonth}<span>visits</span></div>
               <div className="month-rule" />
               <div className="month-stat"><span>Regular at</span><strong>{regularCount}</strong></div>
-              <div className="month-stat"><span>Coffee friends</span><strong>{coffeeFriends.length}</strong></div>
+              <div className="month-stat"><span>New hellos</span><strong>{connections.length}</strong></div>
             </section>
 
             <section className="how-panel">
@@ -542,7 +615,7 @@ export default function Home() {
                 <li><span>03</span><p>Rate the coffee, food, work and noise</p></li>
                 <li><span>04</span><p>Say yes to people from your cafes. If they say yes too, you can leave notes</p></li>
               </ol>
-              <p className="no-pressure">Friends, not dates. Always your call.</p>
+              <p className="no-pressure">Always your call.</p>
             </section>
 
             <button className="reset-button" onClick={resetDemo}>Reset demo data</button>
@@ -562,8 +635,8 @@ export default function Home() {
               <div className="avatar avatar-sand">{profile.photos[0] ? <img src={profile.photos[0]} alt="" /> : (profile.name.trim()[0] ?? 'Y').toUpperCase()}</div>
               <div className={`avatar avatar-${matchPerson.color}`}>{matchPerson.initials}</div>
             </div>
-            <h2 id="match-title">You and {matchPerson.name} are coffee friends</h2>
-            <p>You both said yes. Now you can leave each other notes.</p>
+            <h2 id="match-title">You and {matchPerson.name} both said yes</h2>
+            <p>Now you can leave each other notes.</p>
             <div className="match-actions">
               <button className="quiet-action" onClick={() => setNewMatch(null)}>Later</button>
               <button className="button-dark" onClick={() => { setNewMatch(null); setActiveChat(matchPerson.id); }}><MessageCircle size={16} /> Leave a note</button>
@@ -577,7 +650,7 @@ export default function Home() {
           <section className="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chat-title">
             <div className="chat-header">
               <div className={`avatar avatar-${activeChatPerson.color}`}>{activeChatPerson.initials}</div>
-              <div><h2 id="chat-title">Notes with {activeChatPerson.name}</h2><p>Coffee friends · @{activeChatPerson.instagram}</p></div>
+              <div><h2 id="chat-title">Notes with {activeChatPerson.name}</h2><p>@{activeChatPerson.instagram}</p></div>
               <button className="close-button" onClick={() => setActiveChat(null)} aria-label="Close notes"><X size={19} /></button>
             </div>
             <div className="chat-messages">

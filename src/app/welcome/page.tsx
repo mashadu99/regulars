@@ -9,7 +9,7 @@ import { LandingMotion } from '@/components/landing/LandingMotion';
 export const metadata: Metadata = {
   title: 'Regulars - Meet the regulars of your Tel Aviv cafes',
   description:
-    'A community app for Tel Aviv cafe regulars. Mark your cafes, become a Regular by showing up, read and write reviews, and meet people as coffee friends.',
+    'A community app for Tel Aviv cafe regulars. Mark your cafes, become a Regular by showing up, read and write reviews, and meet the regulars at your cafe.',
 };
 
 const steps = [
@@ -25,7 +25,7 @@ const features = [
 ];
 
 const principles = [
-  { title: 'Friends, not dates', text: 'Regulars is for coffee friends. It is not a dating app and never will be.' },
+  { title: 'You stay in control', text: 'Only a mutual yes opens a chat. Nobody is told if you pass.' },
   { title: 'No GPS tracking', text: 'We do not follow your location. You choose which cafes are yours.' },
   { title: 'Your own pace', text: 'Come by when you feel like it. There is nothing to keep up and nothing to prove.' },
 ];
@@ -47,7 +47,7 @@ export default function WelcomePage() {
           <div className="landing-hero-copy">
             <h1>Your cafes have regulars. Meet them.</h1>
             <p className="landing-lead">
-              A community for Tel Aviv cafe goers. Find your places, become a Regular, and make coffee friends.
+              A community for Tel Aviv cafe goers. Find your places, become a Regular, and meet the people who sit there too.
             </p>
             <div className="landing-actions">
               <DemoButton className="landing-btn landing-btn-primary">Try the demo</DemoButton>
@@ -102,7 +102,7 @@ export default function WelcomePage() {
           <h2 id="principles-title">How we keep it comfortable</h2>
           <div className="landing-grid">
             {principles.map((item) => (
-              <article className={`landing-principle${item.title === 'Friends, not dates' ? ' landing-principle-pink' : ''}`} key={item.title}>
+              <article className={`landing-principle${item.title === 'You stay in control' ? ' landing-principle-pink' : ''}`} key={item.title}>
                 <h3>{item.title}</h3>
                 <p>{item.text}</p>
               </article>
