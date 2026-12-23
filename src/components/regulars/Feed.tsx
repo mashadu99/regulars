@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, Check, Hand, Heart, MessageCircle, Plus, X } from 'lucide-react';
+import { Camera, Hand, Heart, Plus, X } from 'lucide-react';
 import { people, tierFor, tierLabel, type Cafe, type Person } from '@/lib/regulars/demo-data';
-import { ProfileCard } from './MeetDeck';
+import { Face, PersonFace } from './Face';
+import { NodButton, PersonModal, type NodState } from './PersonModal';
 import { readPhoto } from './ProfileEditor';
 import { maxCaption, myPostToFeed, postAt, togetherLine, type FeedPost, type MyPost } from './feed-data';
 
@@ -18,7 +19,7 @@ type Props = {
   profileName: string;
   profilePhoto?: string;
   myCount: (cafeId: string) => number;
-  nodState: (personId: string) => 'open' | 'nodded' | 'connected';
+  nodState: (personId: string) => NodState;
   onLike: (postId: string, on?: boolean) => void;
   onNod: (personId: string) => void;
   onOpenNotes: (personId: string) => void;
@@ -29,12 +30,6 @@ const batch = 6;
 
 function Heartburst({ show }: { show: boolean }) {
   return show ? <span className="heart-burst" aria-hidden="true"><Heart size={84} fill="currentColor" strokeWidth={0} /></span> : null;
-}
-
-function NodButton({ state, onNod, onOpenNotes, name }: { state: 'open' | 'nodded' | 'connected'; onNod: () => void; onOpenNotes: () => void; name: string }) {
-  if (state === 'connected') return <button className="nod-button connected" onClick={onOpenNotes}><MessageCircle size={16} /> Notes</button>;
-  if (state === 'nodded') return <button className="nod-button done" disabled aria-label={`You nodded at ${name}`}><Check size={16} /> Nodded</button>;
-  return <button className="nod-button" onClick={onNod} aria-label={`Nod at ${name}`}><Hand size={16} /> Nod</button>;
 }
 
 export function Feed(props: Props) {
@@ -133,31 +128,23 @@ export function Feed(props: Props) {
       )}
 
       {profilePerson && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileId(null); }}>
-          <section className="profile-modal" role="dialog" aria-modal="true" aria-label={`${profilePerson.name}’s profile`}>
-            <button className="close-button profile-modal-close" onClick={() => setProfileId(null)} aria-label="Close profile"><X size={19} /></button>
-            <ProfileCard
-              name={profilePerson.name}
-              initials={profilePerson.initials}
-              color={profilePerson.color}
-              coffee={profilePerson.coffee}
-              placeLine={placeLineFor(profilePerson, myCafes, myCount)}
-            >
-              <TogetherLine person={profilePerson} myCafes={myCafes} myCount={myCount} />
-              <div className="profile-modal-actions">
-                <NodButton state={nodState(profilePerson.id)} name={profilePerson.name} onNod={() => onNod(profilePerson.id)} onOpenNotes={() => { setProfileId(null); onOpenNotes(profilePerson.id); }} />
-              </div>
-            </ProfileCard>
-          </section>
-        </div>
+        <PersonModal
+          person={profilePerson}
+          placeLine={placeLineFor(profilePerson, myCafes)}
+          state={nodState(profilePerson.id)}
+          onNod={() => onNod(profilePerson.id)}
+          onOpenNotes={() => onOpenNotes(profilePerson.id)}
+          onClose={() => setProfileId(null)}
+        >
+          <TogetherLine person={profilePerson} myCafes={myCafes} myCount={myCount} />
+        </PersonModal>
       )}
     </div>
   );
 }
 
-function placeLineFor(person: Person, myCafes: Cafe[], myCount: (id: string) => number) {
+function placeLineFor(person: Person, myCafes: Cafe[]) {
   const cafe = myCafes.find((c) => (person.visits[c.id] ?? 0) > 0) ?? myCafes[0];
-  void myCount;
   const tier = cafe ? tierFor(person.visits[cafe.id] ?? 0) : 'none';
   return cafe ? `${tier === 'none' ? 'Visits' : tierLabel[tier]} at ${cafe.name}` : '';
 }
@@ -186,9 +173,9 @@ function PostCard({ post, cafeName, liked, props, onOpenProfile }: { post: FeedP
     <article className="post-card">
       <header className="post-head">
         <button className="post-author" onClick={() => person && onOpenProfile(person.id)} disabled={!person} aria-label={person ? `Open ${name}’s profile` : undefined}>
-          <span className={`avatar avatar-${person?.color ?? 'sand'}`}>
-            {post.mine && profilePhoto ? <img src={profilePhoto} alt="" /> : (person?.initials ?? (name[0] ?? 'Y').toUpperCase())}
-          </span>
+          {person
+            ? <PersonFace person={person} className="avatar" />
+            : <Face src={profilePhoto} initials={(name[0] ?? 'Y').toUpperCase()} color="sand" className="avatar" />}
           <span className="post-who">
             <strong>{name}</strong>
             <span>{cafeName}{tier !== 'none' && <> <span className={`tier-badge ${tier}`}>{tierLabel[tier]}</span></>}</span>
