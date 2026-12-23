@@ -38,6 +38,16 @@ export type Person = {
   visits: Record<string, number>;
   /** Demo only: whether this person already said yes to you. */
   saidYes: boolean;
+  age: number;
+  neighborhood: string;
+  /** Path under public/. The file may be missing; <Face> falls back to initials. */
+  photo: string;
+  /** Demo only: whether this person looked at your profile today. */
+  sawYouToday: boolean;
+  /** Cafe id this person put themselves up at tonight. Not physical presence. */
+  tonight: string | null;
+  /** New in their neighborhood this month. */
+  isNew: boolean;
 };
 
 export type Profile = {
@@ -46,7 +56,18 @@ export type Profile = {
   coffee: string;
   instagram: string;
   showOnWall: boolean;
+  /** Empty until picked on first run. */
+  neighborhood: string;
 };
+
+/** My own "Tonight" post. Valid only on `date` (local day). */
+export type TonightUp = { cafeId: string; photo: string; date: string };
+
+export function localDay(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+export const neighborhoods = ['Florentin', 'Lev HaIr', 'Neve Tzedek', 'Kerem HaTeimanim', 'Rothschild', 'Old North', 'Jaffa'];
 
 export type SwipeChoice = 'yes' | 'no';
 
@@ -109,13 +130,26 @@ export const starterCafes: Cafe[] = [
 ];
 
 export const people: Person[] = [
-  { id: 'noa', name: 'Noa', initials: 'N', color: 'clay', coffee: 'Oat flat white, extra hot, and a corner table for my laptop.', instagram: 'noa.writes', visits: { harabi: 2, nachmani: 2 }, saidYes: true },
-  { id: 'dan', name: 'Dan', initials: 'D', color: 'sage', coffee: 'Double espresso. Then a croissant. Then another espresso.', instagram: 'dan.bakes', visits: { harabi: 4 }, saidYes: true },
-  { id: 'maya', name: 'Maya', initials: 'M', color: 'sand', coffee: 'Long black and a book I keep meaning to finish.', instagram: 'maya.reads', visits: { nachmani: 4, harabi: 1 }, saidYes: false },
-  { id: 'jules', name: 'Jules', initials: 'J', color: 'clay', coffee: 'Iced latte, even in January. Always on the patio.', instagram: 'jules.outside', visits: { nachmani: 1, harabi: 3 }, saidYes: true },
-  { id: 'alex', name: 'Alex', initials: 'A', color: 'sage', coffee: 'Filter coffee, first thing, no talking until it is gone.', instagram: 'alex.mornings', visits: { nachmani: 3, bialik: 2 }, saidYes: true },
-  { id: 'tamar', name: 'Tamar', initials: 'T', color: 'sand', coffee: 'Cortado and a sketchbook by the window.', instagram: 'tamar.draws', visits: { bialik: 3, nachmani: 1, jaffa: 2 }, saidYes: false },
+  { id: 'noa', name: 'Noa', initials: 'N', color: 'clay', age: 29, neighborhood: 'Florentin', photo: '/people/noa.jpg', coffee: 'Oat flat white, extra hot, and a corner table for my laptop.', instagram: 'noa.writes', visits: { harabi: 2, nachmani: 2 }, saidYes: true, sawYouToday: true, tonight: null, isNew: false },
+  { id: 'dan', name: 'Dan', initials: 'D', color: 'sage', age: 34, neighborhood: 'Lev HaIr', photo: '/people/dan.jpg', coffee: 'Double espresso. Then a croissant. Then another espresso.', instagram: 'dan.bakes', visits: { harabi: 4 }, saidYes: true, sawYouToday: false, tonight: 'harabi', isNew: false },
+  { id: 'maya', name: 'Maya', initials: 'M', color: 'sand', age: 27, neighborhood: 'Neve Tzedek', photo: '/people/maya.jpg', coffee: 'Long black and a book I keep meaning to finish.', instagram: 'maya.reads', visits: { nachmani: 4, harabi: 1 }, saidYes: false, sawYouToday: false, tonight: 'nachmani', isNew: false },
+  { id: 'jules', name: 'Jules', initials: 'J', color: 'clay', age: 31, neighborhood: 'Rothschild', photo: '/people/jules.jpg', coffee: 'Iced latte, even in January. Always on the patio.', instagram: 'jules.outside', visits: { nachmani: 1, harabi: 3 }, saidYes: true, sawYouToday: false, tonight: null, isNew: false },
+  { id: 'alex', name: 'Alex', initials: 'A', color: 'sage', age: 38, neighborhood: 'Old North', photo: '/people/alex.jpg', coffee: 'Filter coffee, first thing, no talking until it is gone.', instagram: 'alex.mornings', visits: { nachmani: 3, bialik: 2 }, saidYes: true, sawYouToday: true, tonight: null, isNew: false },
+  { id: 'tamar', name: 'Tamar', initials: 'T', color: 'sand', age: 26, neighborhood: 'Kerem HaTeimanim', photo: '/people/tamar.jpg', coffee: 'Cortado and a sketchbook by the window.', instagram: 'tamar.draws', visits: { bialik: 3, nachmani: 1, jaffa: 2 }, saidYes: false, sawYouToday: false, tonight: 'bialik', isNew: false },
+  { id: 'yael', name: 'Yael', initials: 'Y', color: 'sage', age: 32, neighborhood: 'Jaffa', photo: '/people/yael.jpg', coffee: 'Cappuccino, no sugar, and whatever just came out of the oven.', instagram: 'yael.frames', visits: { rothschild: 3, jaffa: 1 }, saidYes: true, sawYouToday: true, tonight: null, isNew: false },
+  { id: 'omer', name: 'Omer', initials: 'O', color: 'clay', age: 29, neighborhood: 'Jaffa', photo: '/people/omer.jpg', coffee: 'Cold brew and a long phone call with my mom.', instagram: 'omer.rides', visits: { harabi: 3, jaffa: 4 }, saidYes: false, sawYouToday: true, tonight: 'harabi', isNew: false },
+  { id: 'shira', name: 'Shira', initials: 'S', color: 'sand', age: 24, neighborhood: 'Lev HaIr', photo: '/people/shira.jpg', coffee: 'Iced oat latte. I will defend it.', instagram: 'shira.plants', visits: { nachmani: 5, harabi: 1 }, saidYes: true, sawYouToday: false, tonight: 'nachmani', isNew: true },
+  { id: 'itai', name: 'Itai', initials: 'I', color: 'sage', age: 36, neighborhood: 'Kerem HaTeimanim', photo: '/people/itai.jpg', coffee: 'Turkish coffee with cardamom, the way my grandfather made it.', instagram: 'itai.cooks', visits: { jaffa: 3, bialik: 1 }, saidYes: false, sawYouToday: false, tonight: 'jaffa', isNew: false },
+  { id: 'neta', name: 'Neta', initials: 'N', color: 'clay', age: 41, neighborhood: 'Neve Tzedek', photo: '/people/neta.jpg', coffee: 'Flat white, window seat, crossword in pen.', instagram: 'neta.draws', visits: { harabi: 5 }, saidYes: false, sawYouToday: false, tonight: null, isNew: false },
+  { id: 'yoni', name: 'Yoni', initials: 'Y', color: 'sand', age: 23, neighborhood: 'Florentin', photo: '/people/yoni.jpg', coffee: 'Whatever is cheapest, then a second one.', instagram: 'yoni.plays', visits: { rothschild: 1 }, saidYes: true, sawYouToday: true, tonight: null, isNew: true },
+  { id: 'michal', name: 'Michal', initials: 'M', color: 'sage', age: 35, neighborhood: 'Old North', photo: '/people/michal.jpg', coffee: 'Espresso standing up. I have places to be.', instagram: 'michal.runs', visits: { rothschild: 4 }, saidYes: false, sawYouToday: false, tonight: null, isNew: false },
+  { id: 'amit', name: 'Amit', initials: 'A', color: 'clay', age: 28, neighborhood: 'Rothschild', photo: '/people/amit.jpg', coffee: 'Pour-over, and yes, I will ask about the beans.', instagram: 'amit.brews', visits: { harabi: 2, nachmani: 3 }, saidYes: false, sawYouToday: false, tonight: null, isNew: true },
 ];
+
+/** Everyone who has been to this cafe this month, Regulars first. */
+export function membersOf(cafeId: string) {
+  return people.filter((person) => (person.visits[cafeId] ?? 0) > 0).sort((a, b) => b.visits[cafeId] - a.visits[cafeId]);
+}
 
 export const demoReviews: Review[] = [
   { id: 'r1', cafeId: 'harabi', author: 'Noa', coffee: 5, food: 3, work: 5, study: 4, noise: 'quiet', text: 'Plenty of outlets and nobody rushes you. The pastries are fine, the coffee is the reason to come.' },

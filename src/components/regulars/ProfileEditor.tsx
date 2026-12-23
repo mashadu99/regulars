@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { Plus, X } from 'lucide-react';
-import { maxPhotos, type Profile } from '@/lib/regulars/demo-data';
-import { ProfileCard } from './MeetDeck';
+import { maxPhotos, neighborhoods, type Profile } from '@/lib/regulars/demo-data';
+import { ProfileCard } from './ProfileCard';
 
 /** Shrinks a photo so three of them fit in browser storage. */
 export function readPhoto(file: File, maxSide = 720): Promise<string> {
@@ -89,6 +89,11 @@ export function ProfileEditor({
         <label className="field-label" htmlFor="profile-name">Your name</label>
         <input id="profile-name" className="text-field" value={profile.name} onChange={(event) => onChange({ ...profile, name: event.target.value })} placeholder="First name is enough" maxLength={40} />
 
+        <label className="field-label" htmlFor="profile-neighborhood">Neighborhood</label>
+        <select id="profile-neighborhood" className="text-field" value={profile.neighborhood} onChange={(event) => onChange({ ...profile, neighborhood: event.target.value })}>
+          {neighborhoods.map((name) => <option key={name} value={name}>{name}</option>)}
+        </select>
+
         <label className="field-label" htmlFor="profile-coffee">How I like my coffee</label>
         <textarea id="profile-coffee" className="text-field" value={profile.coffee} onChange={(event) => onChange({ ...profile, coffee: event.target.value })} placeholder="Cortado, window seat, no laptop on weekends…" maxLength={140} rows={3} />
         <span className="field-count">{profile.coffee.length}/140</span>
@@ -98,11 +103,11 @@ export function ProfileEditor({
           <span aria-hidden="true">@</span>
           <input id="profile-instagram" value={profile.instagram} onChange={(event) => onChange({ ...profile, instagram: event.target.value.replace(/^@/, '').replace(/\s/g, '') })} placeholder="yourname" maxLength={30} />
         </div>
-        <p className="field-hint">Only people you both said yes to see your Instagram.</p>
+        <p className="field-hint">Only people you both nod with see your Instagram.</p>
 
         <label className="visibility-toggle">
           <input type="checkbox" checked={profile.showOnWall} onChange={(event) => onChange({ ...profile, showOnWall: event.target.checked })} />
-          <span>Show me to people at my cafes</span>
+          <span>Show me to people nearby and at my cafes</span>
         </label>
         <p className="field-hint">Saved automatically in this browser.</p>
       </form>

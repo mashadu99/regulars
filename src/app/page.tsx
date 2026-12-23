@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createSupabaseBrowserClient } from '@/lib/supabase/client';
 import { enteredKey } from '@/lib/regulars/entry';
-import { ArrowLeft, ArrowUpRight, Camera, Check, Coffee, Compass, MessageCircle, Plus, Search, Send, X } from 'lucide-react';
+import { ArrowUpRight, Check, Coffee, Compass, Newspaper, Plus, Search, Send, UserRound, Users, X } from 'lucide-react';
 import {
   demoReviews,
+  localDay,
   people,
   starterCafes,
   tierFor,
@@ -19,14 +20,21 @@ import {
   type Review,
   type SwipeChoice,
   type Tier,
+  type TonightUp,
 } from '@/lib/regulars/demo-data';
 import { CafeReviews, reviewSummary } from '@/components/regulars/CafeReviews';
-import { MeetDeck, type Suggestion } from '@/components/regulars/MeetDeck';
+import { MeetScreen, neighborhoodScope } from '@/components/regulars/MeetScreen';
+import { CafeCommunity } from '@/components/regulars/CafeCommunity';
+import { PeopleView } from '@/components/regulars/PeopleView';
+import { FirstRun } from '@/components/regulars/FirstRun';
+import { MutualNod } from '@/components/regulars/MutualNod';
+import { PersonFace, myInitial } from '@/components/regulars/Face';
 import { Feed, type NodInboxItem } from '@/components/regulars/Feed';
-import { nodsBackLater, togetherLine, type MyPost } from '@/components/regulars/feed-data';
+import { nodsBackLater, type MyPost } from '@/components/regulars/feed-data';
 import { ProfileEditor } from '@/components/regulars/ProfileEditor';
+import type { NodState } from '@/components/regulars/PersonModal';
 
-type View = 'feed' | 'places' | 'discover' | 'cafe' | 'meet' | 'profile';
+type View = 'meet' | 'people' | 'feed' | 'places' | 'discover' | 'cafe' | 'profile';
 
 type DemoData = {
   cafes: Cafe[];
@@ -39,12 +47,13 @@ type DemoData = {
   myPosts: MyPost[];
   likes: Record<string, true>;
   lateYes: string[];
+  tonight: TonightUp | null;
 };
 
-const storageKey = 'the-regulars-demo-v5';
-const legacyStorageKey = 'the-regulars-demo-v4';
+const storageKey = 'the-regulars-demo-v6';
+const legacyStorageKeys = ['the-regulars-demo-v5', 'the-regulars-demo-v4'];
 
-const emptyProfile: Profile = { name: '', photos: [], coffee: '', instagram: '', showOnWall: true };
+const emptyProfile: Profile = { name: '', photos: [], coffee: '', instagram: '', showOnWall: true, neighborhood: '' };
 
 function makeThisMonthDates(days: number[]) {
   const now = new Date();
@@ -66,6 +75,7 @@ function getDemoData(): DemoData {
     myPosts: [],
     likes: {},
     lateYes: [],
+    tonight: null,
   };
 }
 
@@ -111,7 +121,14 @@ export default function Home() {
   const [myPosts, setMyPosts] = useState<MyPost[]>([]);
   const [likes, setLikes] = useState<Record<string, true>>({});
   const [lateYes, setLateYes] = useState<string[]>([]);
-  const [view, setView] = useState<View>('feed');
+  const [tonight, setTonight] = useState<TonightUp | null>(null);
+  const [today, setToday] = useState('');
+  /** Cafes preticked on first run: only what a returning person had already saved. */
+  const [savedFavorites, setSavedFavorites] = useState<string[]>([]);
+  const [view, setView] = useState<View>('meet');
+  /** Meet's selected chip. Lives here so it survives a visit to a cafe. */
+  const [meetScope, setMeetScope] = useState(neighborhoodScope);
+  const [cafeBack, setCafeBack] = useState<View>('places');
   const [selectedCafeId, setSelectedCafeId] = useState('');
   const [query, setQuery] = useState('');
   const [newCafe, setNewCafe] = useState('');
@@ -134,8 +151,11 @@ export default function Home() {
     const timer = window.setTimeout(() => {
       let data = getDemoData();
       try {
-        const saved = window.localStorage.getItem(storageKey) ?? window.localStorage.getItem(legacyStorageKey);
-        if (saved) data = { ...data, ...JSON.parse(saved) };
+        const saved = [storageKey, ...legacyStorageKeys].map((key) => window.localStorage.getItem(key)).find(Boolean);
+        if (saved) {
+          data = { ...data, ...JSON.parse(saved) };
+          setSavedFavorites(data.favorites);
+        }
       } catch {
         // Fall back to the demo data.
       }
@@ -149,20 +169,30 @@ export default function Home() {
       setMyPosts(data.myPosts ?? []);
       setLikes(data.likes ?? {});
       setLateYes(data.lateYes ?? []);
+      setTonight(data.tonight ?? null);
+      setToday(localDay());
       setReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
 
+  // "Tonight" ends at local midnight, also in a tab left open.
+  useEffect(() => {
+    const check = () => setToday(localDay());
+    const timer = window.setInterval(check, 30_000);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, []);
+
   useEffect(() => {
     if (!ready) return;
     try {
-      window.localStorage.setItem(storageKey, JSON.stringify({ cafes, favorites, visits, myReviews, swipes, chats, profile, myPosts, likes, lateYes }));
+      window.localStorage.setItem(storageKey, JSON.stringify({ cafes, favorites, visits, myReviews, swipes, chats, profile, myPosts, likes, lateYes, tonight }));
     } catch {
       // Usually too many large photos. Tell the person instead of failing silently.
       window.setTimeout(() => setNotice('Browser storage is full or off, so changes won’t be kept after a refresh.'), 0);
     }
-  }, [cafes, favorites, visits, myReviews, swipes, chats, profile, myPosts, likes, lateYes, ready]);
+  }, [cafes, favorites, visits, myReviews, swipes, chats, profile, myPosts, likes, lateYes, tonight, ready]);
 
   const favoriteCafes = useMemo(() => cafes.filter((cafe) => favorites.includes(cafe.id)), [cafes, favorites]);
   const discoverCafes = useMemo(() => {
@@ -172,34 +202,38 @@ export default function Home() {
     );
   }, [cafes, favorites, query]);
 
+  // Each pending nod has its own timer, so further swipes don't restart it.
+  const nodTimers = useRef(new Map<string, number>());
+  useEffect(() => {
+    const timers = nodTimers.current;
+    return () => { timers.forEach((t) => window.clearTimeout(t)); timers.clear(); };
+  }, []);
   useEffect(() => {
     if (!ready) return;
-    const pending = people.filter((p) => swipes[p.id] === 'yes' && nodsBackLater.has(p.id) && !p.saidYes && !lateYes.includes(p.id));
-    const timers = pending.map((p) => window.setTimeout(() => {
-      setLateYes((current) => (current.includes(p.id) ? current : [...current, p.id]));
-      setNewMatch(p.id);
-    }, 5000));
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    const timers = nodTimers.current;
+    const pending = new Set(people.filter((p) => swipes[p.id] === 'yes' && nodsBackLater.has(p.id) && !p.saidYes && !lateYes.includes(p.id)).map((p) => p.id));
+    timers.forEach((timer, id) => {
+      if (!pending.has(id)) { window.clearTimeout(timer); timers.delete(id); }
+    });
+    pending.forEach((id) => {
+      if (timers.has(id)) return;
+      timers.set(id, window.setTimeout(() => {
+        timers.delete(id);
+        setLateYes((current) => (current.includes(id) ? current : [...current, id]));
+        setNewMatch(id);
+      }, 5000));
+    });
   }, [swipes, lateYes, ready]);
+
+  if (!allowed || !ready) return <main className="app-shell" aria-busy="true" />;
 
   const myCount = (cafeId: string) => monthVisits(visits[cafeId]);
   const reviewsFor = (cafeId: string) => [
     ...(myReviews[cafeId] ? [myReviews[cafeId]] : []),
     ...demoReviews.filter((review) => review.cafeId === cafeId),
   ];
+  const tonightUp = tonight && tonight.date === today ? tonight : null;
 
-  /** The first of my cafes where both of us stamped a visit this month. */
-  function sharedCafe(person: Person) {
-    return favoriteCafes.find((cafe) => myCount(cafe.id) > 0 && (person.visits[cafe.id] ?? 0) > 0);
-  }
-
-  const suggestions: Suggestion[] = profile.showOnWall
-    ? people.flatMap((person) => {
-        if (swipes[person.id]) return [];
-        const cafe = sharedCafe(person);
-        return cafe ? [{ person, cafeName: cafe.name, tier: tierFor(person.visits[cafe.id] ?? 0), together: togetherLine(person, myCount, favoriteCafes) }] : [];
-      })
-    : [];
   const saidYesBack = (person: Person) => person.saidYes || lateYes.includes(person.id);
   const connections = people.filter((person) => swipes[person.id] === 'yes' && saidYesBack(person));
   const waitingOn = people.filter((person) => swipes[person.id] === 'yes' && !saidYesBack(person));
@@ -209,7 +243,7 @@ export default function Home() {
     const cafe = favoriteCafes.find((c) => (person.visits[c.id] ?? 0) > 0);
     return cafe ? [{ personId: person.id, cafeName: cafe.name }] : [];
   });
-  const nodState = (personId: string): 'open' | 'nodded' | 'connected' => (isConnected(personId) ? 'connected' : swipes[personId] === 'yes' ? 'nodded' : 'open');
+  const nodState = (personId: string): NodState => (isConnected(personId) ? 'connected' : swipes[personId] === 'yes' ? 'nodded' : profile.showOnWall ? 'open' : 'hidden');
   const isConnected = (personId: string) => connections.some((person) => person.id === personId);
 
   const selectedCafe = cafes.find((cafe) => cafe.id === selectedCafeId);
@@ -231,6 +265,7 @@ export default function Home() {
   }
 
   function openCafe(cafeId: string) {
+    if (view !== 'cafe') setCafeBack(view);
     setSelectedCafeId(cafeId);
     go('cafe');
   }
@@ -274,13 +309,13 @@ export default function Home() {
     showNotice('Thanks. Your review helps others pick a spot.');
   }
 
-  function choose(personId: string, choice: SwipeChoice, asNod = false) {
+  function choose(personId: string, choice: SwipeChoice) {
+    if (choice === 'yes' && !profile.showOnWall) return;
     const person = people.find((p) => p.id === personId);
     setSwipes((current) => ({ ...current, [personId]: choice }));
     if (!person || choice === 'no') return;
     if (saidYesBack(person)) setNewMatch(personId);
-    else if (asNod) showNotice('Nodded. Nothing happens unless they nod at you too.');
-    else showNotice(`Saved. If ${person.name} says yes too, you can write to each other.`);
+    else showNotice('Nodded. Nothing happens unless they nod at you too.');
   }
 
   function toggleLike(postId: string, on?: boolean) {
@@ -309,7 +344,10 @@ export default function Home() {
     setMyPosts([]);
     setLikes({});
     setLateYes([]);
-    go('feed');
+    setTonight(null);
+    setSavedFavorites([]);
+    setMeetScope(neighborhoodScope);
+    go('meet');
     showNotice('Demo reset');
   }
 
@@ -324,112 +362,96 @@ export default function Home() {
   const activeChatPerson = people.find((person) => person.id === activeChat);
   const activeMessages = activeChat ? chats[activeChat] ?? [] : [];
   const matchPerson = people.find((person) => person.id === newMatch);
+  const matchCafe = matchPerson && favoriteCafes.find((cafe) => (matchPerson.visits[cafe.id] ?? 0) > 0);
+  const singleColumn = view === 'cafe' || view === 'people';
 
-  const heading: Record<View, { title: string; copy: string }> = {
+  const heading: Partial<Record<View, { title: string; copy: string }>> = {
     feed: { title: 'Today at your cafes.', copy: 'Cups and corners from the regulars at your places.' },
     places: { title: 'Your corner. Your people.', copy: 'No plans to make. Just the places you love and familiar faces when you feel like it.' },
     discover: { title: 'Find your next cafe.', copy: 'See what others think of the coffee, the food and the noise before you go.' },
-    cafe: { title: selectedCafe?.name ?? 'Cafe', copy: selectedCafe ? `${selectedCafe.neighborhood} · ${selectedCafe.note}` : '' },
-    meet: { title: 'Meet the regulars.', copy: 'People from your cafes. Say yes, and if they say yes too, you can write to each other.' },
     profile: { title: 'Your profile', copy: 'Up to three photos and one line about your coffee.' },
   };
 
-  function navClass(target: View) {
-    return view === target ? 'nav-link active' : 'nav-link';
-  }
+  const tabs: { view: View; label: string; Icon: typeof Users; count?: number; countLabel?: string }[] = [
+    { view: 'meet', label: 'Meet', Icon: Users },
+    { view: 'feed', label: 'Feed', Icon: Newspaper, count: nodInbox.length, countLabel: 'nods' },
+    { view: 'places', label: 'Places', Icon: Coffee },
+    { view: 'discover', label: 'Discover', Icon: Compass },
+    { view: 'profile', label: 'Profile', Icon: UserRound },
+  ];
+  const activeTab: View = view === 'people' ? 'meet' : view === 'cafe' ? (cafeBack === 'people' ? 'meet' : cafeBack) : view;
 
-  function renderPeopleAtCafe(cafe: Cafe) {
-    const count = myCount(cafe.id);
-    if (count === 0) {
-      return <p className="no-results">Stamp a visit here to see who else comes.</p>;
-    }
-    const here = people.filter((person) => (person.visits[cafe.id] ?? 0) > 0);
-    const groups = [
-      { tier: 'regular' as const, title: `Regulars · ${visitGoal}+ visits`, list: here.filter((p) => tierFor(p.visits[cafe.id]) === 'regular') },
-      { tier: 'trying' as const, title: `Trying it out · 1–${visitGoal - 1} visits`, list: here.filter((p) => tierFor(p.visits[cafe.id]) === 'trying') },
-    ];
+  if (!profile.neighborhood) {
     return (
-      <>
-        <div className="you-row">
-          <div className="avatar avatar-sand">{profile.photos[0] ? <img src={profile.photos[0]} alt="" /> : (profile.name.trim()[0] ?? 'Y').toUpperCase()}</div>
-          <div className="regular-info">
-            <h3>You <TierBadge tier={tierFor(count)} /></h3>
-            <p>{profile.showOnWall ? `People here can see you · ${count} ${count === 1 ? 'visit' : 'visits'} this month` : 'Hidden. People here can’t see you.'}</p>
-          </div>
-          <label className="visibility-toggle">
-            <input type="checkbox" checked={profile.showOnWall} onChange={(event) => setProfile((current) => ({ ...current, showOnWall: event.target.checked }))} />
-            <span>Show me here</span>
-          </label>
-        </div>
-        {here.length === 0 && <p className="no-results">No one else has stamped this cafe yet this month.</p>}
-        {groups.map((group) => group.list.length > 0 && (
-          <section className="people-group" key={group.tier}>
-            <h3 className="people-group-title">{group.title} <span className="group-count">{group.list.length}</span></h3>
-            <div className="regular-list">
-              {group.list.map((person) => {
-                const visitsHere = person.visits[cafe.id] ?? 0;
-                return (
-                  <article className="regular-row" key={person.id}>
-                    <div className={`avatar avatar-${person.color}`}>{person.initials}</div>
-                    <div className="regular-info">
-                      <h3>{person.name} <TierBadge tier={tierFor(visitsHere)} /></h3>
-                      <p>{person.coffee}</p>
-                    </div>
-                    <div className="regular-actions">
-                      {isConnected(person.id)
-                        ? <button className="chat-button" onClick={() => setActiveChat(person.id)}><MessageCircle size={15} /><span>Notes</span></button>
-                        : <span className="request-status">{swipes[person.id] === 'yes' ? 'Waiting on them' : ''}</span>}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-        ))}
-        <p className="wall-footnote">To connect, use Meet. You can only write to someone once you both said yes.</p>
-      </>
+      <FirstRun
+        cafes={cafes}
+        initialCafes={savedFavorites}
+        onDone={(neighborhood, cafeIds) => {
+          setProfile((current) => ({ ...current, neighborhood }));
+          setFavorites(cafeIds);
+          go('meet');
+        }}
+      />
     );
   }
 
-  if (!allowed) return <main className="app-shell" aria-busy="true" />;
-
   return (
-    <main className="app-shell" dir="ltr">
+    <main className={view === 'meet' ? 'app-shell is-meet' : 'app-shell'} dir="ltr">
       <header className="topbar">
-        <a className="brand" href="#home" onClick={() => go('feed')} aria-label="Regulars home">
+        <a className="brand" href="#home" onClick={() => go('meet')} aria-label="Regulars home">
           <span className="brand-mark"><Coffee size={19} strokeWidth={2.2} /></span>
           <span>regulars</span>
         </a>
         <nav className="main-nav" aria-label="Main navigation">
-          <button className={navClass('feed')} onClick={() => go('feed')}>
-            Feed {nodInbox.length > 0 && <span className="nav-count" aria-label={`${nodInbox.length} nods`}>{nodInbox.length}</span>}
-          </button>
-          <button className={navClass('places')} onClick={() => go('places')}>My places</button>
-          <button className={navClass('discover')} onClick={() => go('discover')}>Discover</button>
-          <button className={navClass('meet')} onClick={() => go('meet')} aria-label={suggestions.length > 0 ? `Meet, ${suggestions.length} new people` : 'Meet'}>
-            Meet {suggestions.length > 0 && <span className="nav-count">{suggestions.length}</span>}
-          </button>
-          <button className={navClass('profile')} onClick={() => go('profile')}>Profile</button>
+          {tabs.map(({ view: target, label, Icon, count, countLabel }) => (
+            <button key={target} className={activeTab === target ? 'nav-link active' : 'nav-link'} aria-current={activeTab === target ? 'page' : undefined} onClick={() => go(target)}>
+              <Icon size={21} aria-hidden="true" />
+              <span>{label}</span>
+              {!!count && <span className="nav-count" aria-label={`${count} ${countLabel}`}>{count}</span>}
+            </button>
+          ))}
         </nav>
         <div className="topbar-end">
           <span className="online-label"><span /> Local demo</span>
           <a className="sign-in-link" href="/login">Sign in</a>
           <button className="profile-chip" onClick={() => go('profile')} aria-label="My profile">
-            {profile.photos[0] ? <img src={profile.photos[0]} alt="" /> : (profile.name.trim()[0] ?? 'Y').toUpperCase()}
+            {profile.photos[0] ? <img src={profile.photos[0]} alt="" /> : myInitial(profile)}
           </button>
         </div>
       </header>
 
+      {view === 'meet' ? (
+        <MeetScreen
+          profile={profile}
+          myCafes={favoriteCafes}
+          allCafes={cafes}
+          scope={meetScope}
+          onScope={setMeetScope}
+          swipes={swipes}
+          myCount={myCount}
+          peopleCount={connections.length}
+          tonightUp={tonightUp}
+          onChoose={choose}
+          onOpenCafe={openCafe}
+          onOpenPeople={() => go('people')}
+          onOpenProfile={() => go('profile')}
+          onOpenDiscover={() => go('discover')}
+          onPutUp={(cafeId, photo) => { setToday(localDay()); setTonight({ cafeId, photo, date: localDay() }); showNotice('You’re up until midnight'); }}
+          onTakeDown={() => { setTonight(null); showNotice('Taken down'); }}
+        />
+      ) : (<>
       <div className="page-wrap" id="home">
-        <div className="welcome-row">
-          <div>
-            <p className="eyebrow"><span className="eyebrow-line" /> TEL AVIV · YOUR OWN RHYTHM</p>
-            <h1>{heading[view].title}</h1>
-            <p className="welcome-copy">{heading[view].copy}</p>
+        {heading[view] ? (
+          <div className="welcome-row">
+            <div>
+              <p className="eyebrow"><span className="eyebrow-line" /> TEL AVIV · YOUR OWN RHYTHM</p>
+              <h1>{heading[view].title}</h1>
+              <p className="welcome-copy">{heading[view].copy}</p>
+            </div>
           </div>
-        </div>
+        ) : <div className="page-gap" />}
 
-        <div className="content-grid">
+        <div className={singleColumn ? 'content-grid single' : 'content-grid'}>
           <section className="primary-column" aria-live="polite">
             {view === 'feed' && (
               <Feed
@@ -443,7 +465,7 @@ export default function Home() {
                 myCount={myCount}
                 nodState={nodState}
                 onLike={toggleLike}
-                onNod={(id) => choose(id, 'yes', true)}
+                onNod={(id) => choose(id, 'yes')}
                 onOpenNotes={(id) => setActiveChat(id)}
                 onPost={addPost}
               />
@@ -454,11 +476,11 @@ export default function Home() {
                 <div className="section-heading">
                   <div>
                     <h2>Your places</h2>
-                    <p>{ready ? `${favoriteCafes.length} spots you picked` : 'Loading your places…'}</p>
+                    <p>{`${favoriteCafes.length} spots you picked`}</p>
                   </div>
                   <button className="text-action" onClick={() => go('discover')}><Plus size={16} /> Add a place</button>
                 </div>
-                {!ready ? <div className="loading-line" /> : favoriteCafes.length === 0 ? (
+                {favoriteCafes.length === 0 ? (
                   <div className="empty-state">
                     <div className="empty-icon"><Coffee size={23} /></div>
                     <h3>Your list is a blank canvas</h3>
@@ -494,7 +516,7 @@ export default function Home() {
                             <button className="visit-button" onClick={() => recordVisit(cafe.id)} aria-label={`Stamp a visit to ${cafe.name}`}>
                               <Check size={16} /> <span>Stamp it</span>
                             </button>
-                            <button className="wall-link" onClick={() => openCafe(cafe.id)}>Reviews and people <ArrowUpRight size={14} /></button>
+                            <button className="wall-link" onClick={() => openCafe(cafe.id)}>Open community <ArrowUpRight size={14} /></button>
                           </div>
                         </article>
                       );
@@ -538,59 +560,33 @@ export default function Home() {
               !selectedCafe ? (
                 <p className="no-results">Pick a cafe from your places or from Discover.</p>
               ) : (
-                <>
-                  <div className="section-heading">
-                    <button className="quiet-action" onClick={() => go(favorites.includes(selectedCafe.id) ? 'places' : 'discover')}><ArrowLeft size={15} /> Back</button>
-                    {favorites.includes(selectedCafe.id)
-                      ? <button className="visit-button" onClick={() => recordVisit(selectedCafe.id)}><Check size={16} /> Stamp it</button>
-                      : <button className="button-dark" onClick={() => addFavorite(selectedCafe.id)}><Plus size={16} /> Add to my places</button>}
-                  </div>
-                  <h2 className="block-title">Reviews</h2>
+                <CafeCommunity
+                  key={selectedCafe.id}
+                  cafe={selectedCafe}
+                  isMine={favorites.includes(selectedCafe.id)}
+                  profile={profile}
+                  count={myCount(selectedCafe.id)}
+                  tonightUp={tonightUp}
+                  myPosts={myPosts}
+                  nodState={nodState}
+                  onBack={() => go(cafeBack)}
+                  onAdd={() => addFavorite(selectedCafe.id)}
+                  onStamp={() => recordVisit(selectedCafe.id)}
+                  onNod={(id) => choose(id, 'yes')}
+                  onOpenNotes={(id) => setActiveChat(id)}
+                >
                   <CafeReviews
-                    key={selectedCafe.id}
                     cafeId={selectedCafe.id}
                     reviews={reviewsFor(selectedCafe.id)}
                     myReview={myReviews[selectedCafe.id]}
                     onSave={(draft) => saveReview(selectedCafe.id, draft)}
                   />
-                  <h2 className="block-title">People here this month</h2>
-                  {favorites.includes(selectedCafe.id)
-                    ? renderPeopleAtCafe(selectedCafe)
-                    : <p className="no-results">Add this cafe to your places and stamp a visit to see who comes here.</p>}
-                </>
+                </CafeCommunity>
               )
             )}
 
-            {view === 'meet' && (
-              <>
-                {!profile.showOnWall ? (
-                  <div className="empty-state">
-                    <h3>You’re hidden right now</h3>
-                    <p>Turn on “Show me to people at my cafes” in your profile to meet people.</p>
-                    <button className="button-dark" onClick={() => go('profile')}>Open my profile</button>
-                  </div>
-                ) : (
-                  <MeetDeck suggestions={suggestions} onChoose={choose} />
-                )}
-
-                <section className="friends-block" aria-label="Your people">
-                  <h3 className="people-group-title">Your people <span className="group-count">{connections.length}</span></h3>
-                  {connections.length === 0 && <p className="no-results">When you and someone both say yes, they show up here.</p>}
-                  <div className="regular-list">
-                    {connections.map((person) => (
-                      <article className="regular-row" key={person.id}>
-                        <div className={`avatar avatar-${person.color}`}>{person.initials}</div>
-                        <div className="regular-info"><h3>{person.name}</h3><p>{(chats[person.id] ?? []).length > 0 ? `${(chats[person.id] ?? []).length} notes` : 'No notes yet'}</p></div>
-                        <div className="regular-actions">
-                          <a className="instagram-link" href={`https://www.instagram.com/${person.instagram}/`} target="_blank" rel="noreferrer" aria-label={`${person.name} on Instagram (demo profile)`} title={`@${person.instagram}`}><Camera size={17} /></a>
-                          <button className="chat-button" onClick={() => setActiveChat(person.id)}><MessageCircle size={15} /><span>Leave a note</span></button>
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                  {waitingOn.length > 0 && <p className="wall-footnote">You said yes to {waitingOn.map((p) => p.name).join(', ')}. If they say yes too, they move up here.</p>}
-                </section>
-              </>
+            {view === 'people' && (
+              <PeopleView connections={connections} waitingOn={waitingOn} chats={chats} onBack={() => go('meet')} onOpenNotes={setActiveChat} />
             )}
 
             {view === 'profile' && (
@@ -598,7 +594,7 @@ export default function Home() {
             )}
           </section>
 
-          <aside className="side-column">
+          {!singleColumn && <aside className="side-column">
             <section className="month-panel">
               <div className="panel-topline"><span>YOUR MONTH</span></div>
               <div className="month-total">{visitsThisMonth}<span>visits</span></div>
@@ -613,43 +609,38 @@ export default function Home() {
                 <li><span>01</span><p>Pick cafes you love</p></li>
                 <li><span>02</span><p>Stamp a visit when you arrive. 1–{visitGoal - 1} visits: trying it out. {visitGoal}: regular</p></li>
                 <li><span>03</span><p>Rate the coffee, food, work and noise</p></li>
-                <li><span>04</span><p>Say yes to people from your cafes. If they say yes too, you can leave notes</p></li>
+                <li><span>04</span><p>Nod at people from your cafes. If they nod too, you can leave notes</p></li>
               </ol>
               <p className="no-pressure">Always your call.</p>
             </section>
 
             <button className="reset-button" onClick={resetDemo}>Reset demo data</button>
             <p className="local-note">Saved only in this browser.</p>
-          </aside>
+          </aside>}
         </div>
       </div>
 
       <footer className="site-footer"><span>REGULARS <span className="footer-separator">/</span> TEL AVIV</span><span>No GPS. No pressure.</span></footer>
+      </>)}
 
       {notice && <div className="toast" role="status"><Check size={15} />{notice}</div>}
 
       {matchPerson && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setNewMatch(null); }}>
-          <section className="match-modal" role="dialog" aria-modal="true" aria-labelledby="match-title">
-            <div className="match-avatars" aria-hidden="true">
-              <div className="avatar avatar-sand">{profile.photos[0] ? <img src={profile.photos[0]} alt="" /> : (profile.name.trim()[0] ?? 'Y').toUpperCase()}</div>
-              <div className={`avatar avatar-${matchPerson.color}`}>{matchPerson.initials}</div>
-            </div>
-            <h2 id="match-title">You and {matchPerson.name} both said yes</h2>
-            <p>Now you can leave each other notes.</p>
-            <div className="match-actions">
-              <button className="quiet-action" onClick={() => setNewMatch(null)}>Later</button>
-              <button className="button-dark" onClick={() => { setNewMatch(null); setActiveChat(matchPerson.id); }}><MessageCircle size={16} /> Leave a note</button>
-            </div>
-          </section>
-        </div>
+        <MutualNod
+          key={matchPerson.id}
+          person={matchPerson}
+          profile={profile}
+          cafeName={matchCafe?.name}
+          onNote={() => { setNewMatch(null); setActiveChat(matchPerson.id); }}
+          onLater={() => setNewMatch(null)}
+        />
       )}
 
       {activeChatPerson && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setActiveChat(null); }}>
           <section className="chat-modal" role="dialog" aria-modal="true" aria-labelledby="chat-title">
             <div className="chat-header">
-              <div className={`avatar avatar-${activeChatPerson.color}`}>{activeChatPerson.initials}</div>
+              <PersonFace person={activeChatPerson} className="avatar" />
               <div><h2 id="chat-title">Notes with {activeChatPerson.name}</h2><p>@{activeChatPerson.instagram}</p></div>
               <button className="close-button" onClick={() => setActiveChat(null)} aria-label="Close notes"><X size={19} /></button>
             </div>
